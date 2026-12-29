@@ -1,0 +1,52 @@
+services:
+  personal-site:
+    image: staticweb:${APP_VERSION:-1.1.0-rc.5}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 180s
+    security_opt: ["no-new-privileges=true"]
+    ports:
+      - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-18080}:8000"
+      - "${SITE_BIND:-0.0.0.0}:${SITE_PORT:-18081}:8080"
+    environment:
+      ADMIN_BIND: ${ADMIN_BIND:-127.0.0.1}
+      ADMIN_DIRECT_HTTP: ${ADMIN_DIRECT_HTTP:-false}
+      ADMIN_EXTERNAL_ACCESS: ${ADMIN_EXTERNAL_ACCESS:-false}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+      ADMIN_PUBLIC_URL: ${ADMIN_PUBLIC_URL:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-127.0.0.1,localhost}
+      SITE_PORT: ${SITE_PORT:-18081}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+      APP_VERSION: ${APP_VERSION:-1.1.0-rc.5}
+      AUTO_BACKUP: ${AUTO_BACKUP:-false}
+      RELEASE_RETENTION: ${RELEASE_RETENTION:-10}
+      PINNED_RELEASES: ${PINNED_RELEASES:-}
+      DATA_DIR: /data
+      RELEASE_DIR: /releases
+      PROBE_URL: http://127.0.0.1:8091/
+    secrets: [admin_password]
+    volumes:
+      - private:/data
+      - public:/releases
+    healthcheck:
+      test: ["CMD","python","-m","docker.health"]
+      interval: 15s
+      timeout: 8s
+      retries: 5
+      start_period: 40s
+    logging:
+      driver: local
+      options: {max-size: 10m, max-file: "4"}
+volumes:
+  private: {}
+  public: {}
+secrets:
+  admin_password:
+    file: ${PASSWORD_PATH:-./secrets/admin_password.txt}

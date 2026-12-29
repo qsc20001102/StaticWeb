@@ -1,0 +1,280 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #182136;
+  font:
+    14px/1.5 system-ui,
+    "Microsoft YaHei",
+    sans-serif;
+  --line: #dfe3ed;
+  --blue: #4b45eb;
+}
+button,
+input,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+  background: white;
+  border: 1px solid #cfd5e2;
+  border-radius: 6px;
+  padding: 6px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+button:hover {
+  background: #f2f3fb;
+}
+button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.primary {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+  padding-inline: 20px;
+}
+.primary:hover {
+  background: #3733c9;
+}
+svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.7;
+  flex: none;
+}
+h3,
+strong,
+header,
+.tools,
+nav,
+.order,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+strong {
+  font-size: 20px;
+  letter-spacing: -0.7px;
+}
+strong svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2;
+}
+.editor {
+  display: grid;
+  grid-template: 60px minmax(0, 1fr) / 250px minmax(0, 1fr) 284px;
+  height: 100dvh;
+}
+header {
+  grid-column: 1/-1;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.tools {
+  margin: 0 auto;
+  gap: 4px;
+}
+i {
+  border-left: 1px solid var(--line);
+  height: 24px;
+  margin: 0 10px;
+}
+aside,
+.inspect {
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+.inspect {
+  border-left: 1px solid var(--line);
+  border-right: 0;
+}
+nav {
+  justify-content: space-around;
+  border-bottom: 1px solid var(--line);
+  gap: 0;
+}
+nav button,
+.tools button,
+.tree button,
+.inspect button {
+  border: 0;
+}
+.tree {
+  padding: 14px 10px;
+}
+.tree button {
+  justify-content: start;
+  width: 100%;
+  height: 36px;
+}
+.tree svg {
+  width: 16px;
+}
+.active {
+  background: #e9e8ff;
+  color: #3532b6;
+}
+nav button {
+  height: 49px;
+  border-radius: 0;
+}
+.chosen {
+  color: var(--blue);
+  box-shadow: inset 0 -2px;
+  font-weight: 600;
+}
+.before {
+  box-shadow: inset 0 2px var(--blue);
+}
+.after {
+  box-shadow: inset 0 -2px var(--blue);
+}
+.inside {
+  outline: 2px solid var(--blue);
+}
+main {
+  background: #eef1f6;
+  overflow: auto;
+  padding: 24px 16px;
+}
+.paper {
+  position: relative;
+  background: white;
+  margin: 0 auto;
+  box-shadow: 0 3px 18px #1720380b;
+}
+iframe {
+  border: 0;
+  display: block;
+  transform-origin: top left;
+}
+h3,
+article,
+.order {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 18px;
+  margin: 0;
+}
+h3 span {
+  flex: 1;
+}
+.order,
+h3 {
+  padding-block: 8px;
+}
+label {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: center;
+  margin-top: 10px;
+  color: #49536b;
+  font-size: 13px;
+}
+label:first-child {
+  margin-top: 0;
+}
+input,
+textarea,
+select {
+  color: #182136;
+  outline-color: var(--blue);
+}
+textarea {
+  resize: vertical;
+  min-height: 65px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+p {
+  margin: 20px;
+  color: #5c677f;
+}
+footer {
+  display: none;
+}
+.error {
+  position: fixed;
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  white-space: normal;
+  color: #a42323;
+  background: #fff2ee;
+  border-color: #ecb1a1;
+  z-index: 6;
+}
+@media (max-width: 1050px) {
+  .editor {
+    grid-template: auto minmax(0, 1fr) 50px/1fr;
+  }
+  header {
+    padding: 9px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  strong {
+    font-size: 16px;
+  }
+  .tools {
+    order: 5;
+    width: 100%;
+    justify-content: center;
+  }
+  main {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  aside,
+  .inspect {
+    display: none;
+    background: white;
+    grid-row: 2;
+    grid-column: 1;
+    z-index: 2;
+  }
+  .open {
+    display: block;
+  }
+  footer {
+    display: flex;
+    justify-content: space-evenly;
+  }
+  footer button {
+    border: 0;
+  }
+  header button {
+    padding: 6px 8px;
+  }
+  .tools button {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  .tools i {
+    margin-inline: 4px;
+  }
+  header select {
+    max-width: 100px;
+  }
+}

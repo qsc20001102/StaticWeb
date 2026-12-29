@@ -1,0 +1,35 @@
+{
+  "Section": {},
+  "Container": {},
+  "Flex": {},
+  "Heading": {
+    "text": "标题",
+    "level": 2
+  },
+  "Text": {
+    "text": "正文"
+  },
+  "Image": {
+    "asset_id": "asset_required",
+    "alt": ""
+  },
+  "Link": {
+    "text": "链接",
+    "href": "/",
+    "variant": "plain"
+  },
+  "Grid": {},
+  "Div": {},
+  "Button": {
+    "text": "链接",
+    "href": "/",
+    "variant": "button"
+  },
+  "Divider": {},
+  "CollectionList": {
+    "collection": "articles"
+  },
+  "ArticleDetail": {
+    "collection": "articles"
+  }
+}

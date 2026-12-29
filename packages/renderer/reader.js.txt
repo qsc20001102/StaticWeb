@@ -1,0 +1,148 @@
+const body = document.body;
+body.classList.add("interactive");
+try {
+  body.classList.toggle("dark", localStorage.getItem("theme") === "dark");
+} catch {
+  /* storage unavailable */
+}
+document.getElementById("mode").onclick = () => {
+  body.classList.toggle("dark");
+  try {
+    localStorage.setItem(
+      "theme",
+      body.classList.contains("dark") ? "dark" : "light",
+    );
+  } catch {
+    /* private browsing */
+  }
+};
+document.addEventListener("click", (e) => {
+  for (const d of document.querySelectorAll("details"))
+    if (!d.contains(e.target)) d.open = false;
+});
+const input = document.querySelector("input");
+if (input) {
+  const rows = [...document.querySelectorAll("article")];
+  const filters = document.querySelectorAll("[data-category]");
+  let category = "";
+  function filter() {
+    const q = input.value.trim().toLowerCase();
+    for (const b of filters)
+      b.setAttribute("aria-pressed", String(category === b.dataset.category));
+    for (const row of rows) {
+      const topic = row.dataset.topic;
+      row.hidden = !!(
+        (category && topic !== category) ||
+        (q.startsWith("#")
+          ? ![...row.querySelectorAll("[data-tag]")].some(
+              (t) => t.dataset.tag.toLowerCase() === q.slice(1),
+            )
+          : !(topic + row.textContent).toLowerCase().includes(q))
+      );
+    }
+    document.getElementById("empty").hidden = rows.some((row) => !row.hidden);
+  }
+  for (const b of filters)
+    b.onclick = () => {
+      category = b.dataset.category;
+      if (!category) input.value = "";
+      filter();
+    };
+  if (!document.querySelector(".intro a"))
+    for (const t of document.querySelectorAll("[data-tag]"))
+      t.onclick = (e) => {
+        e.preventDefault();
+        input.value = "#" + t.dataset.tag;
+        category = "";
+        filter();
+        input.focus();
+      };
+  input.oninput = filter;
+  const tag = new URLSearchParams(location.search).get("tag");
+  if (tag) input.value = "#" + tag;
+  filter();
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement !== input) {
+      e.preventDefault();
+      input.focus();
+    }
+    if (e.key === "Escape") {
+      input.value = "";
+      category = "";
+      filter();
+    }
+  });
+}
+
+const zoom = document.querySelector("#zoom");
+if (zoom) {
+  const large = document.createElement("img");
+  zoom.append(large);
+  for (const img of document.querySelectorAll(".detail img")) {
+    if (img.closest("a")) continue;
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    function show(e) {
+      e.preventDefault();
+      large.src = img.src;
+      large.alt = img.alt;
+      large.classList.remove("actual");
+      zoom.showModal();
+      zoom.scrollTo(0, 0);
+    }
+    img.onclick = show;
+    img.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") show(e);
+    };
+  }
+  zoom.onclick = (e) => {
+    if (e.target === large) large.classList.toggle("actual");
+    else zoom.close();
+  };
+}
+
+const clock = document.querySelector("#clock");
+if (clock) {
+  const pad = (n) => String(n).padStart(2, "0");
+  function tick() {
+    const now = new Date();
+    clock.dateTime = now.toISOString();
+    clock.textContent =
+      [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join(
+        "-",
+      ) +
+      " " +
+      [now.getHours(), now.getMinutes(), now.getSeconds()].map(pad).join(":");
+  }
+  tick();
+  setInterval(tick, 1000);
+}
+
+for (const time of document.querySelectorAll("main time[datetime]")) {
+  const date = new Date(time.dateTime);
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  const span = time.querySelector("span");
+  if (span) {
+    time.firstChild.textContent = date.getFullYear() + " 年";
+    span.textContent = m + " 月 " + d + " 日";
+  } else time.textContent = [date.getFullYear(), m, d].join("-");
+}
+
+for (const chart of document.querySelectorAll(".flowchart")) {
+  chart.setAttribute("role", "button");
+  chart.setAttribute("aria-label", "缩放流程图");
+  chart.setAttribute("aria-pressed", "false");
+  chart.tabIndex = 0;
+  chart.onclick = () =>
+    chart.setAttribute(
+      "aria-pressed",
+      String(chart.classList.toggle("expanded")),
+    );
+  chart.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      chart.click();
+    }
+  };
+}

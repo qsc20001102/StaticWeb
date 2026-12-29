@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "document_id": "doc_about",
+  "root": {
+    "id": "root_about",
+    "type": "PageRoot",
+    "children": [
+      {
+        "id": "heading_about",
+        "type": "Heading",
+        "props": {
+          "text": "关于我",
+          "level": 1
+        },
+        "classes": [],
+        "style_overrides": {},
+        "children": []
+      },
+      {
+        "id": "back_home",
+        "type": "Link",
+        "props": {
+          "text": "返回主页",
+          "href": "/",
+          "variant": "plain"
+        },
+        "classes": [],
+        "style_overrides": {},
+        "children": []
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+services:
+  personal-site:
+    environment:
+      ADMIN_EXTERNAL_ACCESS: "true"
+      ADMIN_DIRECT_HTTPS: "true"
+      COOKIE_SECURE: "true"
+      TRUSTED_PROXY_IPS: ""
+    secrets: [admin_tls_cert, admin_tls_key]
+secrets:
+  admin_tls_cert:
+    file: ${ADMIN_TLS_CERT_PATH:-./secrets/admin.fullchain.pem}
+  admin_tls_key:
+    file: ${ADMIN_TLS_KEY_PATH:-./secrets/admin.key.pem}

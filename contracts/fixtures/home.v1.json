@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "document_id": "doc_home",
+  "root": {
+    "id": "root",
+    "type": "PageRoot",
+    "children": [
+      {
+        "id": "hero",
+        "type": "Section",
+        "classes": [],
+        "props": {},
+        "style_overrides": {
+          "base": {
+            "padding": "48px",
+            "background_color": "#F5F3EB"
+          },
+          "mobile": {
+            "padding": "20px"
+          }
+        },
+        "children": [
+          {
+            "id": "wrap",
+            "type": "Container",
+            "classes": [],
+            "props": {},
+            "style_overrides": {
+              "base": {
+                "max_width": "1080px"
+              }
+            },
+            "children": [
+              {
+                "id": "intro",
+                "type": "Flex",
+                "classes": [],
+                "props": {},
+                "style_overrides": {
+                  "base": {
+                    "gap": "32px",
+                    "flex_direction": "row",
+                    "align_items": "center"
+                  },
+                  "tablet": {
+                    "flex_direction": "column"
+                  },
+                  "mobile": {
+                    "gap": "16px"
+                  }
+                },
+                "children": [
+                  {
+                    "id": "portrait",
+                    "type": "Image",
+                    "classes": [],
+                    "props": {
+                      "asset_id": "asset_portrait",
+                      "alt": "山谷清晨的雾气"
+                    },
+                    "style_overrides": {
+                      "base": {
+                        "width": "240px",
+                        "max_width": "100%",
+                        "border_radius": "16px"
+                      }
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "copy",
+                    "type": "Flex",
+                    "classes": [],
+                    "props": {},
+                    "style_overrides": {
+                      "base": {
+                        "gap": "16px",
+                        "flex_direction": "column",
+                        "align_items": "flex-start"
+                      }
+                    },
+                    "children": [
+                      {
+                        "id": "title",
+                        "type": "Heading",
+                        "classes": [],
+                        "props": {
+                          "level": 1,
+                          "text": "林间手记"
+                        },
+                        "style_overrides": {
+                          "base": {
+                            "font_size": "48px",
+                            "color": "#203D30"
+                          },
+                          "mobile": {
+                            "font_size": "32px"
+                          }
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "bio",
+                        "type": "Text",
+                        "classes": [],
+                        "props": {
+                          "text": "我用照片和文字记录周末的山野。"
+                        },
+                        "style_overrides": {},
+                        "children": []
+                      },
+                      {
+                        "id": "about",
+                        "type": "Link",
+                        "classes": [],
+                        "props": {
+                          "text": "关于我",
+                          "href": "/about/",
+                          "variant": "button"
+                        },
+                        "style_overrides": {},
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

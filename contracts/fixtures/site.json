@@ -1,0 +1,24 @@
+{
+  "site_revision": 1,
+  "title": "林间手记",
+  "pages": [
+    {
+      "page_id": "page_home",
+      "route": "/",
+      "document": "home.v1.json"
+    },
+    {
+      "page_id": "page_about",
+      "route": "/about/",
+      "document": "about.v1.json"
+    }
+  ],
+  "assets": [
+    {
+      "asset_id": "asset_portrait",
+      "mime_type": "image/png",
+      "test_only": true,
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    }
+  ]
+}

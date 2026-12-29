@@ -1,0 +1,21 @@
+{
+  "Section": {},
+  "Container": {},
+  "Flex": {},
+  "Heading": {
+    "text": "标题",
+    "level": 2
+  },
+  "Text": {
+    "text": "正文"
+  },
+  "Image": {
+    "asset_id": "asset_required",
+    "alt": ""
+  },
+  "Link": {
+    "text": "链接",
+    "href": "/",
+    "variant": "plain"
+  }
+}

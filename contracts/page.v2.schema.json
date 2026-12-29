@@ -1,0 +1,790 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:staticweb:page:v2",
+  "title": "StaticWeb 页面 v2",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "document_id": {
+      "$ref": "#/$defs/id"
+    },
+    "root": {
+      "$ref": "#/$defs/root"
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mobile",
+        "tablet",
+        "classes",
+        "tokens"
+      ],
+      "properties": {
+        "mobile": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2999
+        },
+        "tablet": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 3000
+        },
+        "tokens": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "maxProperties": 200,
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/size"
+              },
+              {
+                "$ref": "#/$defs/color"
+              },
+              {
+                "type": "string",
+                "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+              }
+            ]
+          }
+        },
+        "classes": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "maxProperties": 200,
+          "additionalProperties": {
+            "$ref": "#/$defs/overrides"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "document_id",
+    "root"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "root": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "PageRoot"
+        },
+        "children": {
+          "$ref": "#/$defs/children"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "children"
+      ],
+      "additionalProperties": false
+    },
+    "children": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "enum": [
+            "Section",
+            "Container",
+            "Flex",
+            "Heading",
+            "Text",
+            "Image",
+            "Link",
+            "Grid",
+            "Div",
+            "Button",
+            "Divider",
+            "CollectionList",
+            "ArticleDetail"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "classes": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "props": {
+          "type": "object"
+        },
+        "style_overrides": {
+          "$ref": "#/$defs/overrides"
+        },
+        "children": {
+          "type": "array"
+        },
+        "states": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hover": {
+              "$ref": "#/$defs/overrides"
+            },
+            "focus": {
+              "$ref": "#/$defs/overrides"
+            },
+            "active": {
+              "$ref": "#/$defs/overrides"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "classes",
+        "props",
+        "style_overrides",
+        "children"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Section"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "children": {
+                "$ref": "#/$defs/children"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Container"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "children": {
+                "$ref": "#/$defs/children"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Flex"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "children": {
+                "$ref": "#/$defs/children"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Heading"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "level": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 6
+                  }
+                },
+                "required": [
+                  "text",
+                  "level"
+                ],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Text"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Image"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "asset_id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "alt": {
+                    "type": "string",
+                    "minLength": 0,
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "asset_id",
+                  "alt"
+                ],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Link"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "href": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "^(?:/(?!/)|#[A-Za-z]|https://[^/])[^\\\\\\s\\u0000-\\u001f]*$"
+                  },
+                  "variant": {
+                    "enum": [
+                      "plain",
+                      "button"
+                    ]
+                  }
+                },
+                "required": [
+                  "text",
+                  "href",
+                  "variant"
+                ],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Grid"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "children": {
+                "$ref": "#/$defs/children"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Div"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "children": {
+                "$ref": "#/$defs/children"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Button"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "href": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "^(?:/(?!/)|#[A-Za-z]|https://[^/])[^\\\\\\s\\u0000-\\u001f]*$"
+                  },
+                  "variant": {
+                    "enum": [
+                      "plain",
+                      "button"
+                    ]
+                  }
+                },
+                "required": [
+                  "text",
+                  "href",
+                  "variant"
+                ],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Divider"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "CollectionList"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "collection": {
+                    "$ref": "#/$defs/id"
+                  }
+                },
+                "required": [
+                  "collection"
+                ],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ArticleDetail"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "props": {
+                "type": "object",
+                "properties": {
+                  "collection": {
+                    "$ref": "#/$defs/id"
+                  }
+                },
+                "required": [
+                  "collection"
+                ],
+                "additionalProperties": false
+              },
+              "children": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "overrides": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/styles"
+        },
+        "tablet": {
+          "$ref": "#/$defs/styles"
+        },
+        "mobile": {
+          "$ref": "#/$defs/styles"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "size": {
+      "type": "string",
+      "pattern": "^(0|[0-9]{1,4}(\\.[0-9]{1,2})?(px|rem|%))$"
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$"
+    },
+    "styles": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "max_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "min_height": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "margin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "gap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "border_radius": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "font_size": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/color"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "background_color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/color"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "flex_direction": {
+          "enum": [
+            "row",
+            "column"
+          ]
+        },
+        "align_items": {
+          "enum": [
+            "stretch",
+            "center",
+            "flex-start",
+            "flex-end"
+          ]
+        },
+        "justify_content": {
+          "enum": [
+            "flex-start",
+            "center",
+            "flex-end",
+            "space-between"
+          ]
+        },
+        "text_align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "font_weight": {
+          "enum": [
+            400,
+            500,
+            600,
+            700
+          ]
+        },
+        "grid_template_columns": {
+          "enum": [
+            "1fr",
+            "1fr 1fr",
+            "1fr 1fr 1fr",
+            "1fr 1fr 1fr 1fr"
+          ]
+        },
+        "border_width": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/size"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "border_color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/color"
+            },
+            {
+              "type": "string",
+              "pattern": "^[$][a-zA-Z][a-zA-Z0-9_-]{0,63}$"
+            }
+          ]
+        },
+        "border_style": {
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted",
+            "none"
+          ]
+        },
+        "font_family": {
+          "enum": [
+            "system-ui",
+            "sans-serif",
+            "serif",
+            "monospace"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  }
+}

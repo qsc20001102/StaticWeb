@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+export async function checkPreview(p, btn, ctx, dest) {
+  p.on("console", (m) => console.log(m.type(), m.text().slice(0, 200)));
+  p.on("requestfailed", (r) => console.log(r.failure(), r.url().slice(0, 60)));
+  await btn("预览").click();
+  const frame = p.frameLocator('iframe[title="构建预览"]');
+  await frame.locator("img").evaluate((i) => i.decode());
+  assert.equal(await frame.locator("h1").innerText(), "保存中继续输入");
+  assert.equal(await frame.locator("script").count(), 0);
+  await p.screenshot({ path: dest + "/preview.png" });
+  const direct = await p.locator("[data-preview]").getAttribute("data-preview");
+  const tab = await ctx.newPage();
+  const res = await tab.goto(new URL(direct, p.url()).href);
+  assert.equal(res.status(), 200);
+  assert.match(res.headers()["content-security-policy"], /sandbox/);
+  await tab.close();
+  await p.getByLabel("预览页面").selectOption("/about/");
+  await frame.getByText("远端新稿").waitFor();
+  await btn("关闭预览").click();
+  await btn("发布").click();
+  await btn("确认发布").click();
+  await p.getByText("发布成功").waitFor();
+  await btn("关闭").click();
+  await btn("预览").click();
+  await btn("发布此版本").click();
+  await btn("确认发布").click();
+  await p.getByText("发布成功").waitFor();
+  p.once("dialog", (d) => d.accept());
+  await btn("回滚").click();
+  await p.getByText("已回滚").waitFor();
+  const download = p.waitForEvent("download");
+  await btn("导出 ZIP").last().click();
+  await (await download).saveAs(dest + "/site.zip");
+  await p.screenshot({ path: dest + "/release.png" });
+  await btn("关闭").click();
+  await btn("关闭预览").click();
+  console.log("preview, publish twice, rollback, download OK");
+}

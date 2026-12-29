@@ -1,0 +1,141 @@
+{
+  "source": "home.v1.json",
+  "cases": [
+    {
+      "id": "unknown-component",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/type",
+          "value": "Canvas"
+        }
+      ]
+    },
+    {
+      "id": "bad-heading",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/children/1/children/0/props/level",
+          "value": 7
+        }
+      ]
+    },
+    {
+      "id": "unsafe-link",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/children/1/children/2/props/href",
+          "value": "javascript:void(0)"
+        }
+      ]
+    },
+    {
+      "id": "protocol-relative",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/children/1/children/2/props/href",
+          "value": "//example.org"
+        }
+      ]
+    },
+    {
+      "id": "leaf-children",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/children/1/children/2/children",
+          "value": [
+            {
+              "id": "bio",
+              "type": "Text",
+              "classes": [],
+              "props": {
+                "text": "我用照片和文字记录周末的山野。"
+              },
+              "style_overrides": {},
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "invalid-css",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/style_overrides/base/gap",
+          "value": "calc(1px + 2px)"
+        }
+      ]
+    },
+    {
+      "id": "bad-breakpoint",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/style_overrides",
+          "value": {
+            "phone": {
+              "gap": "2px"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "unsupported-version",
+      "stage": "schema",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/schema_version",
+          "value": 99
+        }
+      ]
+    },
+    {
+      "id": "duplicate-id",
+      "stage": "semantic",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/children/1/children/2/id",
+          "value": "title"
+        }
+      ]
+    },
+    {
+      "id": "unknown-asset",
+      "stage": "semantic",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/children/0/props/asset_id",
+          "value": "asset_unknown"
+        }
+      ]
+    },
+    {
+      "id": "missing-route",
+      "stage": "build",
+      "patch": [
+        {
+          "op": "replace",
+          "path": "/root/children/0/children/0/children/0/children/1/children/2/props/href",
+          "value": "/absent/"
+        }
+      ]
+    }
+  ]
+}
