@@ -1,4 +1,9 @@
+import re
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
+
+from PIL import Image
 
 from services.worker.run import Worker
 from tests.test_content import create_entry
@@ -15,6 +20,47 @@ def upload(c, path, name, data, mime="text/markdown", **kw):
         data={"expected_site_revision": rev(c)},
         **kw,
     )
+
+
+def test_appearance(auth):
+    c = auth
+    state = c.get("/api/knowledge").json()
+    assert (state["tone"], state["icon_shape"]) == ("free", "square")
+    cfg = {k: state[k] for k in ("title", "description", "icp", "icon", "menu")}
+
+    def save(**changes):
+        return c.write(
+            "knowledge", dict(cfg, expected_site_revision=rev(c), **changes), "put"
+        )
+
+    assert save(tone="auto").status_code == 422
+    assert save(icon_shape="triangle").status_code == 422
+    cfg["icon"] = upload(
+        c,
+        "assets/icon",
+        "icon.png",
+        Path("contracts/forest.png").read_bytes(),
+        "image/png",
+    ).json()["asset_id"]
+    assert save(tone="dark", icon_shape="circle").is_success
+    assert save().is_success
+    state = c.get("/api/knowledge").json()
+    assert (state["tone"], state["icon_shape"]) == ("dark", "circle")
+    bid = c.write("knowledge/builds", {"expected_site_revision": rev(c)}).json()[
+        "build_id"
+    ]
+    assert save(tone="light", icon_shape="rounded").is_success
+    assert Worker(c.repo).step()
+    job = c.get("/api/builds/" + bid).json()
+    index = c.get(job["preview_url"]).text
+    assert 'class="dark"' in index and 'id="mode"' not in index
+    assert 'data-shape="circle"' in index
+
+    favicon = index.split('<link rel="icon" href="')[1].split('"')[0]
+    with Image.open(BytesIO(c.get(job["preview_url"] + favicon).content)) as icon:
+        assert icon.size == (64, 64)
+        assert icon.getpixel((0, 0))[3] == 0
+        assert icon.getpixel((32, 32))[3] == 255
 
 
 def test_knowledge(auth):
@@ -79,10 +125,12 @@ def test_knowledge(auth):
     job = c.get("/api/builds/" + bid).json()
     assert job["status"] == "succeeded", job
     index = c.get(job["preview_url"]).text
-    assert all(
-        x in index
-        for x in ("标题", "技术", "记录", "备案号", "专题", "old", a["sha256"])
-    )
+    assert all(x in index for x in ("标题", "技术", "记录", "备案号", "专题", "old"))
+    # The header must no longer download the full-resolution icon.
+    assert a["sha256"] not in index
+    logo = re.search(r'<a class="brand"[^>]*><img src="([^"]+)"', index)[1]
+    with Image.open(BytesIO(c.get(job["preview_url"] + logo).content)) as thumb:
+        assert thumb.size == (96, 96)
     assert "secret" not in index
     assert "metadata-only" not in index
     detail = c.get(job["preview_url"] + "articles/" + eid + "/").text
@@ -91,8 +139,25 @@ def test_knowledge(auth):
         and "<script>alert" not in detail
         and a["sha256"] in detail
     )
+    img_tag = re.search(r'<img [^>]*data-original="[^"]+"[^>]*>', detail)[0]
+    assert 'loading="lazy"' in img_tag and 'decoding="async"' in img_tag
+    assert 'width="1448"' in img_tag and 'height="1086"' in img_tag
+    assert f'data-original="../../assets/images/{a["sha256"]}.png"' in img_tag
+    origin = c.get(job["preview_url"] + "assets/images/" + a["sha256"] + ".png").content
+    assert origin == (c.repo.media / a["sha256"]).read_bytes()
+    candidates = re.search(r'srcset="([^"]+)"', img_tag)[1].split(", ")
+    assert [x.split()[1] for x in candidates] == ["480w", "960w", "1448w"]
+    for candidate in candidates:
+        url, width = candidate.split()
+        assert url.startswith("../../assets/images/") and url.endswith(".webp")
+        data = c.get(job["preview_url"] + url.removeprefix("../../")).content
+        assert len(data) < len(origin)
+        with Image.open(BytesIO(data)) as pic:
+            assert pic.format == "WEBP" and pic.width == int(width[:-1])
     assert 'id="attachments"' not in detail
     assert "metadata-only" not in detail and 'href="#section-1"' in detail
+    assert "data-number" not in detail
+    assert 'id="section-1">小节</h2>' in detail
     assert "Updated" not in detail and ".txt" in detail
 
 
@@ -156,6 +221,57 @@ def test_cookie_isolated_on_same_ip(client):
     assert set(res.cookies.keys()) == {"session_28080"}
 
 
+def test_batch_attachments(auth):
+    c = auth
+    folders = []
+    for name in ("A", "B"):
+        eid = upload(c, "articles", name + ".md", f"# {name}".encode()).json()[
+            "entry_id"
+        ]
+        folders.append(f"articles/{eid}/assets")
+    path = "knowledge/" + folders[0]
+
+    def attach(folder, name, data):
+        return upload(c, folder, name, data, "text/plain").json()["asset_id"]
+
+    first = attach(folders[0], "笔记.txt", b"one")
+    second = attach(folders[0], "two.txt", b"two")
+    extra = attach(folders[0], "extra.txt", b"keep")
+    other = attach(folders[1], "笔记.txt", b"other")
+    before = rev(c)
+    body = {"expected_site_revision": before, "asset_ids": [first, second]}
+    for endpoint in (path + "/download", path + "/delete"):
+        assert c.write(endpoint, dict(body, asset_ids=[])).status_code == 422
+        assert (
+            c.write(endpoint, dict(body, asset_ids=[first, first])).status_code == 422
+        )
+        assert (
+            c.write(endpoint, dict(body, asset_ids=[first, other])).status_code == 404
+        )
+        assert (
+            c.write(endpoint, dict(body, expected_site_revision=before - 1)).status_code
+            == 409
+        )
+    response = c.write(path + "/download", body)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    with ZipFile(BytesIO(response.content)) as z:
+        assert {f: z.read(f) for f in z.namelist()} == {
+            "笔记.txt": b"one",
+            "two.txt": b"two",
+        }
+    assert rev(c) == before
+    for _ in range(2):
+        assert c.write(path + "/delete", body, key="remove").json() == {
+            "site_revision": before + 1
+        }
+    assert rev(c) == before + 1
+    for aid in (first, second):
+        assert c.get(f"/api/assets/{aid}/content").status_code == 404
+    for aid in (extra, other):
+        assert c.get(f"/api/assets/{aid}/content").is_success
+
+
 def test_files_do_not_escape_folder(auth):
     c = auth
     eid = upload(c, "articles", "file.md", b"# doc").json()["entry_id"]
@@ -216,9 +332,14 @@ def test_upgrade_terms_from_003(tmp_path):
         assert t.one(
             "SELECT json_extract(value,'$.article_base_url') url,json_extract(value,'$.description') description FROM site_settings WHERE name='knowledge'"
         ) == {"url": "", "description": "original"}
+        assert (
+            t.one("""SELECT json_extract(value,'$.tone') tone,
+        json_extract(value,'$.icon_shape') shape FROM site_settings WHERE name='knowledge'""")
+            == {"tone": "free", "shape": "square"}
+        )
         assert t.one(
-            "SELECT hidden,manual_date FROM content_entries WHERE entry_id='old'"
-        ) == {"hidden": 0, "manual_date": 0}
+            "SELECT pinned,hidden,manual_date FROM content_entries WHERE entry_id='old'"
+        ) == {"hidden": 0, "manual_date": 0, "pinned": 0}
         assert {(x["kind"], x["name"]) for x in t.rows("SELECT * FROM terms")} == {
             ("category", "学习"),
             ("tag", "笔记"),
@@ -325,3 +446,136 @@ def test_copy_link_base(auth):
     cfg["expected_site_revision"] = rev(c)
     assert c.write("knowledge", cfg | {"article_base_url": ""}, "put").is_success
     assert c.get("/api/knowledge").json()["article_base_url"] == ""
+
+
+def test_pin_order(auth):
+    c = auth
+
+    def titles():
+        return [a["title"] for a in c.get("/api/knowledge").json()["articles"]]
+
+    def update(eid, **kwargs):
+        payload = dict(
+            expected_site_revision=rev(c),
+            status="published",
+            category="",
+            tags=[],
+            **kwargs,
+        )
+        assert c.write("knowledge/articles/" + eid, payload, "patch").is_success
+
+    ids = []
+    for i, title in enumerate(["First", "Second", "Third"]):
+        eid = upload(c, "articles", title + ".md", ("# " + title).encode()).json()[
+            "entry_id"
+        ]
+        ids.append(eid)
+        update(eid, published_at=f"202{i}-01-01T00:00:00Z", pinned=i < 2)
+    update(ids[0])
+    assert titles() == ["Second", "First", "Third"]
+    update(ids[1], pinned=False)
+    assert titles() == ["First", "Third", "Second"]
+    update(ids[0], pinned=False)
+    assert titles() == ["Third", "Second", "First"]
+
+
+def test_cached_build_after_attachment_removal(auth, monkeypatch):
+    c = auth
+    eid = upload(c, "articles", "one.md", b"# One\n![pic](pic.png)").json()["entry_id"]
+    path = f"articles/{eid}/assets"
+    pic = upload(
+        c, path, "pic.png", Path("contracts/forest.png").read_bytes(), "image/png"
+    ).json()
+    assert c.write(
+        f"knowledge/articles/{eid}",
+        {
+            "status": "published",
+            "category": "",
+            "tags": [],
+            "expected_site_revision": rev(c),
+        },
+        "patch",
+    ).is_success
+
+    def enqueue():
+        return c.write("knowledge/builds", {"expected_site_revision": rev(c)}).json()[
+            "build_id"
+        ]
+
+    def run(bid):
+        assert Worker(c.repo).step()
+        job = c.get("/api/builds/" + bid).json()
+        assert job["status"] == "succeeded", job
+        return job
+
+    first = run(enqueue())
+    queued = enqueue()
+    assert c.write(
+        "knowledge/" + path + "/delete",
+        {"expected_site_revision": rev(c), "asset_ids": [pic["asset_id"]]},
+    ).is_success
+
+    def unexpected_encoding(*args, **kw):
+        raise AssertionError("unchanged images should not be encoded again")
+
+    monkeypatch.setattr("services.worker.images.webp", unexpected_encoding)
+    frozen = run(queued)
+    assert frozen["manifest"]["files"] == first["manifest"]["files"]
+    cache = c.repo.root / "image-cache"
+    assert len(list(cache.iterdir())) == 1
+    current = run(enqueue())
+    assert not list(cache.iterdir())
+    original = "assets/images/" + pic["sha256"] + ".png"
+    assert c.get(current["preview_url"] + original).status_code == 404
+    for old in (first, frozen):
+        assert c.get(old["preview_url"] + original).is_success
+
+
+def test_build_progress(auth):
+    from sqlalchemy import event
+
+    c = auth
+    eid = upload(c, "articles", "one.md", b"# Test").json()["entry_id"]
+    assert upload(
+        c,
+        f"articles/{eid}/assets",
+        "pic.png",
+        Path("contracts/forest.png").read_bytes(),
+        "image/png",
+    ).is_success
+    assert c.write(
+        "knowledge/articles/" + eid,
+        {
+            "status": "published",
+            "category": "",
+            "tags": [],
+            "expected_site_revision": rev(c),
+        },
+        "patch",
+    ).is_success
+    bid = c.write("knowledge/builds", {"expected_site_revision": rev(c)}).json()[
+        "build_id"
+    ]
+    path = "/api/builds/" + bid
+    assert c.get(path).json()["phase"] == "queued"
+    phases = []
+
+    @event.listens_for(c.repo.engine, "after_cursor_execute")
+    def capture(conn, cursor, sql, params, context, many):
+        if sql.startswith("UPDATE build_jobs SET") and "phase=?" in sql:
+            phases.append(
+                conn.exec_driver_sql(
+                    "SELECT phase FROM build_jobs WHERE build_id=?", (bid,)
+                ).scalar_one()
+            )
+
+    assert Worker(c.repo).step()
+    assert c.get(path).json()["status"] == "succeeded"
+    assert phases == [
+        "preparing",
+        "images:0:1",
+        "images:1:1",
+        "rendering",
+        "verifying",
+        "done",
+    ]

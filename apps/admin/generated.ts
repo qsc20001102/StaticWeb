@@ -311,6 +311,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/knowledge/articles/{eid}/assets/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete Attachments */
+        post: operations["delete_attachments_api_knowledge_articles__eid__assets_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge/articles/{eid}/assets/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download Attachments */
+        post: operations["download_attachments_api_knowledge_articles__eid__assets_download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/knowledge/articles/{eid}/assets/{aid}": {
         parameters: {
             query?: never;
@@ -695,6 +729,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AttachmentBatch */
+        AttachmentBatch: {
+            /** Asset Ids */
+            asset_ids: string[];
+            /** Expected Site Revision */
+            expected_site_revision: number;
+        };
         /** Body_attach_api_knowledge_articles__eid__assets_post */
         Body_attach_api_knowledge_articles__eid__assets_post: {
             /** Expected Site Revision */
@@ -886,6 +927,8 @@ export interface components {
             expected_site_revision: number;
             /** Hidden */
             hidden?: boolean | null;
+            /** Pinned */
+            pinned?: boolean | null;
             /** Published At */
             published_at?: string | null;
             /**
@@ -963,12 +1006,24 @@ export interface components {
             expected_site_revision: number;
             /** Icon */
             icon: string | null;
+            /**
+             * Icon Shape
+             * @default square
+             * @enum {string}
+             */
+            icon_shape: "square" | "rounded" | "circle";
             /** Icp */
             icp: string;
             /** Menu */
             menu: components["schemas"]["Menu"][];
             /** Title */
             title: string;
+            /**
+             * Tone
+             * @default free
+             * @enum {string}
+             */
+            tone: "free" | "light" | "dark";
         };
         /** Site */
         Site: {
@@ -1704,6 +1759,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_attachments_api_knowledge_articles__eid__assets_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_attachments_api_knowledge_articles__eid__assets_download_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachmentBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             /** @description Validation Error */

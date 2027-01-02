@@ -1,6 +1,7 @@
 import { h, createSSRApp } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { flowcharts } from "./flowchart";
+
 import MarkdownIt from "markdown-it";
 import { prefix } from "./index";
 
@@ -8,6 +9,7 @@ type Link = { title: string; url: string };
 type Article = {
   title: string;
   hidden?: boolean;
+  pinned?: boolean;
   slug: string;
   source_name: string | null;
   category: string;
@@ -18,7 +20,15 @@ type Article = {
   cover: string | null;
   files: { filename: string; asset_id: string; mime_type: string }[];
 };
+type Picture = {
+  width: number;
+  height: number;
+  choices: { width: number; id: string }[];
+};
 type Site = {
+  pictures?: Record<string, Picture>;
+  tone?: "free" | "light" | "dark";
+  icon_shape?: "square" | "rounded" | "circle";
   icon: string | null;
   description: string;
   icp: string;
@@ -27,6 +37,57 @@ type Site = {
   listings?: Record<string, { kind: "tag" | "category"; name: string }>;
 };
 
+const ordinal = (n: number) => String(n).padStart(2, "0");
+
+// Indices in the 4 × 4 sprite sheet. Never derive a URL from user text.
+const topics: [RegExp, number][] = [
+  [/收藏|宝藏/, 0],
+  [/docker/i, 1],
+  [/\bgit\b/i, 2],
+  [/机器人|astrbot/i, 15],
+  [/剑网|剑三/, 9],
+  [/游戏|王者/, 5],
+  [/西门子|工业|siemens/i, 6],
+  [/服务器|frp/i, 8],
+  [/网络|nginx/i, 7],
+  [/ubuntu|windows/i, 4],
+  [/实用|工具/, 12],
+];
+function articleIcon(a: Article) {
+  const text = [...a.tags, a.title, a.category].join(" ");
+  return topics.find(([match]) => match.test(text))?.[1] ?? (a.pinned ? 0 : 13);
+}
+// Keep the full-resolution source out of the browser's candidate list.
+function imageAttrs(
+  site: Site,
+  files: Record<string, string>,
+  id: string,
+  cover = false,
+): Record<string, string> {
+  const original = files[id];
+  const attrs: Record<string, string> = {
+    src: original,
+    decoding: "async",
+    loading: cover ? "eager" : "lazy",
+  };
+  const info = site.pictures?.[id];
+  if (!info) return attrs;
+  attrs.width = String(info.width);
+  attrs.height = String(info.height);
+  const choices = info.choices;
+  if (choices.length) {
+    const fallback =
+      choices.find((c) => c.width >= 960) ?? choices[choices.length - 1];
+    attrs.src = files[fallback.id];
+    attrs["data-original"] = original;
+    attrs.srcset = choices
+      .map((c) => files[c.id] + " " + c.width + "w")
+      .join(", ");
+    attrs.sizes =
+      "(max-width: 680px) 91vw, (max-width: 980px) 92vw, (max-width: 1170px) calc(92vw - 228px), (max-width: 1240px) calc(88vw - 228px), 768px";
+  }
+  return attrs;
+}
 function markdown(article: Article, files: Record<string, string>, site: Site) {
   const md = new MarkdownIt({ html: false, linkify: false });
   flowcharts(md);
@@ -105,9 +166,14 @@ function markdown(article: Article, files: Record<string, string>, site: Site) {
           (f) =>
             f.filename === name && (!image || f.mime_type.startsWith("image/")),
         );
-        if (match && !/^(?:[a-z]+:|\/\/)/i.test(url))
-          token.attrSet(attr, files[match.asset_id]);
-        else if (image) {
+        if (match && !/^(?:[a-z]+:|\/\/)/i.test(url)) {
+          if (image) {
+            for (const [key, value] of Object.entries(
+              imageAttrs(site, files, match.asset_id),
+            ))
+              token.attrSet(key, value);
+          } else token.attrSet("href", files[match.asset_id]);
+        } else if (image) {
           token.type = "text";
           token.content = "[图片未上传：" + (token.content || name) + "]";
         } else token.attrSet("href", "#top");
@@ -131,6 +197,8 @@ export async function renderKnowledge(
   title: string,
   route: string,
   files: Record<string, string>,
+  pilot: string,
+  pilotSmall: string,
 ) {
   const pre = prefix(route),
     home = pre + "index.html";
@@ -138,6 +206,11 @@ export async function renderKnowledge(
     route === "/"
       ? null
       : site.articles.find((a) => route === "/articles/" + a.slug + "/");
+  const flat =
+    site.menu.length <= 6 &&
+    site.menu.every(
+      (l) => !l.children.length && Array.from(l.title).length <= 4,
+    );
   const link = (l: Link) =>
     h(
       "a",
@@ -146,6 +219,7 @@ export async function renderKnowledge(
           ? pre + l.url.slice(1) + "index.html"
           : l.url,
         class: l.url === route ? "current" : "",
+        "aria-current": l.url === route ? "page" : undefined,
       },
       l.title,
     );
@@ -165,6 +239,7 @@ export async function renderKnowledge(
     h(
       "svg",
       {
+        class: "icon",
         viewBox: "0 0 24 24",
         width: 24,
         height: 24,
@@ -175,74 +250,125 @@ export async function renderKnowledge(
       },
       [h("path", { d })],
     );
-  function listing() {
-    const term = site.listings?.[route];
-    const visible = site.articles.filter((a) => !a.hidden);
-    const rows = term
-      ? visible.filter((a) =>
-          term.kind === "tag"
-            ? a.tags.includes(term.name)
-            : a.category === term.name,
-        )
-      : visible;
-    const categories = [
-      ...new Set(rows.map((a) => a.category).filter(Boolean)),
-    ];
-    return [
-      h("section", { class: "intro" }, [
-        h("div", [
-          h(
-            "h1",
+  const published = (a: Article) =>
+    h(
+      "time",
+      { datetime: a.published_at },
+      a.published_at.slice(0, 10).replaceAll("-", "."),
+    );
+  const term = site.listings?.[route];
+  const visible = site.articles.filter((a) => !a.hidden);
+  const rows = term
+    ? visible.filter((a) =>
+        term.kind === "tag"
+          ? a.tags.includes(term.name)
+          : a.category === term.name,
+      )
+    : visible;
+  const labels = [...new Set(rows.flatMap((a) => a.tags))];
+  function intro() {
+    const heading = term?.name || title;
+    return h(
+      "section",
+      { id: "scene", class: term ? "intro scope" : "intro" },
+      [
+        h("div", { class: "sky", "aria-hidden": true }),
+        h("div", { class: "stars", "aria-hidden": true }),
+        h("div", { class: "wrap hero" }, [
+          h("div", { class: "caption" }, [
+            h("h1", { "data-text": heading }, heading),
             term
-              ? (term.kind === "tag" ? "标签 · " : "分类 · ") + term.name
-              : title,
-          ),
-          term
-            ? h("a", { href: home }, "返回全部文章")
-            : h("p", site.description),
+              ? h("p", [
+                  rows.length + " 篇文章 · " + labels.length + " 个标签",
+                  h("a", { href: home }, "返回全部文章"),
+                ])
+              : h("p", site.description),
+          ]),
+          h("div", { class: "pilot" }, [
+            h("button", { id: "pig", "aria-label": "让小野猪翻个跟头" }, [
+              h("span", [
+                h("img", {
+                  src: pilot,
+                  srcset: pilotSmall + " 384w, " + pilot + " 960w",
+                  sizes:
+                    "(max-width: 680px) 42vw, (max-width: 960px) 36vw, min(32vw, 448px)",
+                  fetchpriority: "high",
+                  decoding: "async",
+                  alt: "",
+                  draggable: false,
+                  width: 1536,
+                  height: 1024,
+                }),
+                ...Array.from({ length: 5 }, () => h("b")),
+              ]),
+            ]),
+          ]),
         ]),
-        h("label", [
-          icon("M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"),
-          h("input", {
-            type: "search",
-            "aria-label": "搜索文章",
-            placeholder: "搜索文章、主题或标签…",
-          }),
+      ],
+    );
+  }
+  function listing() {
+    return [
+      h("div", { class: "rail" }, [
+        h("button", { id: "prev", "aria-label": "前面的标签", hidden: true }, [
+          icon("m15 5-7 7 7 7"),
+        ]),
+        h(
+          "div",
+          { class: "filters", role: "group", "aria-label": "按标签筛选" },
+          [
+            h("i", { id: "glide" }),
+            ...["", ...labels].map((c) =>
+              h(
+                "button",
+                {
+                  "data-filter-tag": c,
+                  "aria-pressed": String(!c),
+                  "data-count": c ? undefined : ordinal(rows.length),
+                  "aria-label": c || "全部",
+                },
+                c || "全部",
+              ),
+            ),
+          ],
+        ),
+        h("button", { id: "next", "aria-label": "后面的标签", hidden: true }, [
+          icon("m9 5 7 7-7 7"),
         ]),
       ]),
-      h(
-        "div",
-        { class: "filters" },
-        ["", ...categories].map((c) =>
-          h(
-            "button",
-            { "data-category": c, "aria-pressed": String(!c) },
-            c || "全部",
-          ),
-        ),
-      ),
       ...rows.map((a) =>
         h("article", { "data-topic": a.category }, [
-          h("time", { datetime: a.published_at }, [
-            a.published_at.slice(0, 4) + " 年",
-            h(
-              "span",
-              a.published_at.slice(5, 7) +
-                " 月 " +
-                a.published_at.slice(8, 10) +
-                " 日",
-            ),
-          ]),
-          h("section", [
-            h("h2", [
+          h("i", {
+            class: "sprite",
+            "data-icon": articleIcon(a),
+            "aria-hidden": true,
+          }),
+          h("section", { class: "copy" }, [
+            h("div", { class: "headline" }, [
               h(
-                "a",
-                { href: pre + "articles/" + a.slug + "/index.html" },
-                a.title,
+                "h2",
+                { class: a.title.startsWith("【") ? "prefixed" : undefined },
+                [
+                  h(
+                    "a",
+                    { href: pre + "articles/" + a.slug + "/index.html" },
+                    a.title,
+                  ),
+                ],
               ),
+              a.pinned
+                ? h("span", { class: "pinned", title: "置顶" }, [
+                    icon("m16 3 5 5-3 1-5 6v4L5 11h4l6-5zM9 15l-6 6"),
+                    "置顶",
+                  ])
+                : null,
             ]),
-            h("p", a.summary),
+            a.summary ? h("p", a.summary) : null,
             tags(a),
+          ]),
+          h("div", { class: "meta" }, [
+            a.category ? h("span", { class: "category" }, a.category) : null,
+            published(a),
           ]),
           icon("M5 19 19 5M6 5h13v13"),
         ]),
@@ -262,26 +388,61 @@ export async function renderKnowledge(
       ? h("aside", { class: "toc" }, [
           h("b", "文章大纲"),
           ...outline.map((x) =>
-            h("a", { href: "#" + x.id, class: "level-" + x.level }, x.label),
+            h(
+              "a",
+              {
+                href: "#" + x.id,
+                class: "level-" + x.level,
+              },
+              x.label,
+            ),
           ),
         ])
       : null;
     return [
       h("div", { class: "detail" }, [
-        h("a", { href: home }, "返回首页"),
-        h("h1", a.title),
-        h("small", [
-          h("time", { datetime: a.published_at }, a.published_at.slice(0, 10)),
-          a.category ? " · " + a.category : "",
+        h("a", { href: home, class: "return" }, [
+          icon("M20 12H4m7 7-7-7 7-7"),
+          "返回首页",
         ]),
-        tags(a),
-        a.cover ? h("img", { src: files[a.cover], alt: a.title }) : null,
+        h("h1", a.title),
+        h("div", { class: "byline" }, [
+          h("small", [published(a), a.category ? " · " + a.category : ""]),
+          tags(a),
+        ]),
+        a.cover
+          ? h("img", {
+              ...imageAttrs(site, files, a.cover, true),
+              alt: a.title,
+            })
+          : null,
         parsed
           ? h("div", { class: "prose", innerHTML: parsed.html })
           : h("div", { class: "prose legacy" }, a.body),
         h("a", { href: "#top", class: "back" }, "返回顶部"),
       ]),
       toc,
+      h("div", { class: "reading-tools" }, [
+        h(
+          "button",
+          {
+            id: "copy-link",
+            "aria-label": "复制当前文章链接",
+            title: "复制当前文章链接",
+          },
+          [
+            icon(
+              "M10 13a5 5 0 0 0 7 .6l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7-.6l-3 3a5 5 0 0 0 7 7l1.7-1.7",
+            ),
+          ],
+        ),
+        h(
+          "button",
+          { id: "read-up", "aria-label": "回到顶部", title: "回到顶部" },
+          [icon("M5 4h14M12 21V8m-6 6 6-6 6 6")],
+        ),
+        h("span", { role: "status" }),
+      ]),
       h("dialog", { id: "zoom", "aria-label": "查看大图" }, [
         h("button", { "aria-label": "关闭大图" }, "×"),
       ]),
@@ -290,46 +451,96 @@ export async function renderKnowledge(
   return renderToString(
     createSSRApp({
       render: () =>
-        h("div", { id: "top" }, [
-          h("header", [
-            h("a", { class: "brand", href: home }, [
-              site.icon
-                ? h("img", { src: files[site.icon], alt: "" })
-                : icon(
-                    "M12 6Q7 2 1 5V20Q7 17 12 21Q17 17 23 20V5Q17 2 12 6V21",
+        h(
+          "div",
+          { id: "top", class: site.tone === "dark" ? "dark" : undefined },
+          [
+            h("header", [
+              h("div", { class: "wrap top" }, [
+                h(
+                  "a",
+                  {
+                    class: "brand",
+                    href: home,
+                    "data-shape": site.icon_shape ?? "square",
+                  },
+                  [
+                    site.icon
+                      ? h("img", {
+                          src: files["site-logo"] ?? files[site.icon],
+                          alt: "",
+                        })
+                      : h("i", { class: "sprite", "aria-hidden": true }),
+                    title,
+                  ],
+                ),
+                site.menu.length && !flat
+                  ? h(
+                      "button",
+                      {
+                        id: "menu-toggle",
+                        "aria-expanded": "false",
+                        "aria-controls": "navigation",
+                        "aria-label": "切换导航",
+                      },
+                      [icon("M3 5H21M3 12H21M3 19H21")],
+                    )
+                  : null,
+                h("nav", { id: "navigation", class: flat ? "flat" : "" }, [
+                  h("i", { id: "bar" }),
+                  ...site.menu.map((l) =>
+                    l.children.length
+                      ? h("details", [
+                          h("summary", l.title),
+                          h("div", [
+                            ...(l.url ? [link(l)] : []),
+                            ...l.children.map(link),
+                          ]),
+                        ])
+                      : link(l),
                   ),
-              title,
-            ]),
-            h("nav", [
-              ...site.menu.map((l) =>
-                l.children.length
-                  ? h("details", [
-                      h("summary", l.title),
-                      h("div", [
-                        ...(l.url ? [link(l)] : []),
-                        ...l.children.map(link),
-                      ]),
+                ]),
+                !item
+                  ? h("label", { class: "search" }, [
+                      icon("M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6"),
+                      h("input", {
+                        type: "search",
+                        "aria-label": "搜索文章",
+                        placeholder: "搜索文章…",
+                      }),
                     ])
-                  : link(l),
-              ),
-              h("button", { id: "mode", "aria-label": "切换明暗主题" }, [
-                icon("M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z"),
+                  : null,
+                site.tone && site.tone !== "free"
+                  ? null
+                  : h("button", { id: "mode", "aria-label": "切换明暗主题" }, [
+                      icon("M21 13A9 9 0 0 1 11 3 9 9 0 1 0 21 13Z"),
+                      icon(
+                        "M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4m11.2-11.2L19 5",
+                      ),
+                    ]),
               ]),
+              h("div", { id: "progress" }),
             ]),
-          ]),
-          h(
-            "main",
-            { class: item ? "reading" : "" },
-            item ? detail(item) : listing(),
-          ),
-          h("footer", [
-            "© " + title,
-            h("time", { id: "clock" }),
-            site.icp
-              ? h("a", { href: "https://beian.miit.gov.cn/" }, site.icp)
+            !item ? intro() : null,
+            h(
+              "main",
+              { class: item ? "wrap reading" : "wrap index" },
+              item ? detail(item) : listing(),
+            ),
+            !item
+              ? h("button", { id: "up", "aria-label": "回到顶部" }, [
+                  icon("M12 21V3m-7 7 7-7 7 7"),
+                ])
               : null,
-          ]),
-        ]),
+            h("footer", { class: "wrap" }, [
+              "© " + title,
+              h("time", { id: "clock" }),
+              site.icp
+                ? h("a", { href: "https://beian.miit.gov.cn/" }, site.icp)
+                : null,
+            ]),
+          ],
+        ),
     }),
   );
 }

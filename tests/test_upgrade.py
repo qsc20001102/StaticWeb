@@ -10,7 +10,7 @@ from services.worker.run import Worker
 def check(folder, dest):
     w = restore(folder, dest)
     with w.repo.tx() as t:
-        assert t.one("SELECT version_num FROM alembic_version")["version_num"] == "006"
+        assert t.one("SELECT version_num FROM alembic_version")["version_num"] == "008"
         p = t.page("legacy")
         assert p["document"]["schema_version"] == 1
         b = t.one("SELECT * FROM build_jobs")
@@ -61,4 +61,4 @@ if __name__ == "__main__":
 
     with tempfile.TemporaryDirectory() as temp:
         w = check(Path(sys.argv[1]), Path(temp) / "new")
-        print("001 -> 006, v1 document and CLI artifact verified")
+        print("001 -> 008, v1 document and CLI artifact verified")

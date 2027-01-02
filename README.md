@@ -2,14 +2,14 @@
 
 ## NAS 部署
 
-当前交付版本为 **1.1.0-rc.8-nas**，适用于 Linux x86-64。管理端端口为 28080，发布端端口为 28081。按 [安装与升级说明](deploy/nas/README.md) 使用 [NAS Compose](deploy/nas/compose.yaml)。新安装请先填写初始密码，升级时保留数据挂载。
+当前交付版本为 **1.1.0-rc.15-nas**，适用于 Linux x86-64。管理端端口为 28080，发布端端口为 28081。按 [安装与升级说明](deploy/nas/README.md) 使用 [NAS Compose](deploy/nas/compose.yaml)。新安装请先填写初始密码，升级时保留数据挂载。
 
-本机交付目录为 `artifacts/nas-any/`。镜像和 ZIP 不随 Git 分发。使用源码重建 NAS 镜像时，在项目根目录依次运行
+本机交付目录为 `artifacts/nas-rc15/`。镜像和 ZIP 不随 Git 分发。使用源码重建 NAS 镜像时，在项目根目录依次运行
 
 ```sh
 docker build -f docker/Dockerfile -t staticweb:source .
-docker build -f deploy/nas/Dockerfile -t staticweb:1.1.0-rc.8-nas .
-docker save -o staticweb-1.1.0-rc.8-nas-amd64.tar staticweb:1.1.0-rc.8-nas
+docker build -f deploy/nas/Dockerfile -t staticweb:1.1.0-rc.15-nas .
+docker save -o staticweb-1.1.0-rc.15-nas-amd64.tar staticweb:1.1.0-rc.15-nas
 ```
 
 上述命令适用于 Linux amd64 构建环境。重建结果可能因基础镜像和系统依赖更新而变化。
@@ -32,9 +32,11 @@ doctor 的必需项缺失时退出非零。浏览器是视觉验收的前提，D
 
 ## 本机使用
 
+从 NAS rc.15 起，「附件管理」的文章文件夹支持批量下载 ZIP 和批量删除。Worker 在私有数据目录 `image-cache/` 复用已处理的图片，首次构建自动创建缓存。
+
 执行 `npm run dev` 构建并启动本地管理端，访问 http://127.0.0.1:18080/ 。首次启动按提示输入至少 12 位密码（默认用户名 admin），或指定 ADMIN_PASSWORD_FILE 文件。再次启动不会重置密码。可用 DATA_DIR 指定全新数据目录。本机开发模式在 FastAPI 进程内运行独立消费线程，发布目录默认为 data/public，容器按独立进程和权限隔离。发布目录不能作为 HTTP 根目录直接公开。
 
-登录后在「站点属性」设置标题、简介、图标和备案号。在「文章管理」导入 UTF-8 的 .md 文件，点标题只读查看原文，在齿轮中设置分类、标签和发布时间，点击状态切换是否发布。点击文件夹图标上传同篇附件。在「菜单配置」管理主菜单和子菜单。
+NAS rc.12 使用迁移 008，升级前请备份原数据库与发布目录。登录后在「站点属性」设置标题、简介、图标形状、站点色调和备案号。发布后，文章页支持复制代码、复制当前链接和返回顶部。在「文章管理」导入 UTF-8 的 .md 文件，点标题只读查看原文，在齿轮中设置分类、标签和发布时间，点击状态切换是否发布。点击文件夹图标上传同篇附件。在「菜单配置」管理主菜单和子菜单。
 
 选择「发布管理 → 构建预览」，逐页检查，再点「发布此版本 → 确认发布」。发布管理也可独立回滚或导出 ZIP。首次发布新版前请备份，旧页面和其他集合保留在数据库中，新构建只会包含知识站首页、已选文章及其附件。已有线上版本保持原样，直到手动确认发布。
 

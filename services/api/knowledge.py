@@ -5,8 +5,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
 
 from fastapi import Form, Request, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import Field
 
 from services.common.db import Error, dump, now, uid
@@ -26,6 +28,8 @@ class Menu(Link):
 
 
 class Settings(Revision):
+    tone: Literal["free", "light", "dark"] = "free"
+    icon_shape: Literal["square", "rounded", "circle"] = "square"
     article_base_url: str = Field(default="", max_length=1024)
     title: Name
     description: str = Field(max_length=500)
@@ -39,6 +43,70 @@ class Term(Revision):
     name: str = Field(min_length=1, max_length=40)
 
 
+class AttachmentBatch(Revision):
+    asset_ids: list[str] = Field(min_length=1)
+
+
+def selected_files(t, eid, body):
+    article(t, eid, body.expected_site_revision)
+    ids = set(body.asset_ids)
+    if len(ids) != len(body.asset_ids):
+        raise Error(422, "DUPLICATE", "不能重复选择同一附件")
+    files = t.rows(
+        """SELECT asset_id, filename, sha256, bytes FROM article_files
+           JOIN assets USING(asset_id) WHERE entry_id=? AND deleted_at IS NULL
+           ORDER BY filename""",
+        eid,
+    )
+    selected = [f for f in files if f["asset_id"] in ids]
+    if len(selected) != len(ids):
+        raise Error(404, "FILE", "部分附件不存在，请刷新后重试")
+    return selected
+
+
+def detach_file(t, eid, aid):
+    if not t.execute(
+        "DELETE FROM article_files WHERE entry_id=? AND asset_id=?", eid, aid
+    ).rowcount:
+        raise Error(404, "FILE", "附件不存在")
+    t.update("assets", "asset_id=?", aid, deleted_at=now())
+
+
+class ZipBuffer:
+    """Non-seekable sink so zipfile can send each chunk without staging the archive."""
+
+    def __init__(self):
+        self.data = bytearray()
+
+    def write(self, chunk):
+        self.data.extend(chunk)
+        return len(chunk)
+
+    def flush(self):
+        pass
+
+    def drain(self):
+        data = bytes(self.data)
+        self.data.clear()
+        return data
+
+
+def attachment_zip(media, files):
+    buf = ZipBuffer()
+    with ZipFile(buf, "w") as archive:
+        for f in files:
+            with (
+                (media / f["sha256"]).open("rb") as src,
+                archive.open(
+                    f["filename"], "w", force_zip64=f["bytes"] >= 2**31
+                ) as dest,
+            ):
+                while chunk := src.read(256 * 1024):
+                    dest.write(chunk)
+                    yield buf.drain()
+    yield buf.drain()
+
+
 def terms(t):
     return t.rows("SELECT * FROM terms ORDER BY id")
 
@@ -48,6 +116,7 @@ def term_routes(t):
 
 
 class Metadata(Revision):
+    pinned: bool | None = None
     hidden: bool | None = None
     published_at: str | None = Field(default=None, max_length=48)
     status: Literal["published", "draft"]
@@ -63,6 +132,8 @@ def settings(t):
         json.loads(row["value"])
         if row
         else {
+            "tone": "free",
+            "icon_shape": "square",
             "article_base_url": "",
             "description": "",
             "icp": "",
@@ -78,7 +149,7 @@ def articles(t, live=False):
         JOIN assets USING(asset_id) WHERE deleted_at IS NULL ORDER BY filename""")
     for item in attached:
         files.setdefault(item.pop("entry_id"), []).append(item)
-    query = """SELECT entry_id,title,slug,source_name,category,tags,status,published_at,hidden,manual_date,summary,cover"""
+    query = """SELECT entry_id,title,slug,source_name,category,tags,status,published_at,pinned,hidden,manual_date,summary,cover"""
     if live:
         query += ",body"
     query += " FROM content_entries WHERE collection='articles'"
@@ -86,13 +157,14 @@ def articles(t, live=False):
     if live:
         query += " AND status='published' AND published_at<=?"
         args.append(now())
-    result = t.rows(query + " ORDER BY published_at DESC,entry_id", *args)
+    result = t.rows(query + " ORDER BY pinned DESC,published_at DESC,entry_id", *args)
     for a in result:
         if a["source_name"] and live:
             content = without_front_matter(a["body"])
             if content != a["body"]:
                 a["body"] = content
                 a["summary"] = excerpt(content)
+        a["pinned"] = bool(a["pinned"])
         a["hidden"] = bool(a["hidden"])
         a["manual_date"] = bool(a["manual_date"])
         if a["status"] == "draft" and not a["manual_date"]:
@@ -325,9 +397,12 @@ def install(app, repo, mutate):
             t.site(body.expected_site_revision)
             if not body.title.strip():
                 raise Error(422, "TITLE", "请填写站点标题")
-            base = body.article_base_url.strip()
-            if "article_base_url" not in body.model_fields_set:
-                base = settings(t).get("article_base_url", "")
+            # Older admin clients omit the fields added after their release.
+            values = body.model_dump(
+                exclude={"title", "expected_site_revision"}, exclude_unset=True
+            )
+            config = {**settings(t), **values}
+            base = config["article_base_url"].strip()
             if base:
                 try:
                     parts = urlsplit(base)
@@ -371,7 +446,7 @@ def install(app, repo, mutate):
                 "INSERT OR REPLACE INTO site_settings VALUES('knowledge',?)",
                 dump(
                     {
-                        **body.model_dump(exclude={"title", "expected_site_revision"}),
+                        **config,
                         "article_base_url": base.rstrip("/"),
                     }
                 ),
@@ -467,6 +542,7 @@ def install(app, repo, mutate):
                 "entry_id=?",
                 eid,
                 status=body.status,
+                pinned=old["pinned"] if body.pinned is None else body.pinned,
                 hidden=old["hidden"] if body.hidden is None else body.hidden,
                 manual_date=manual,
                 published_at=date,
@@ -520,12 +596,48 @@ def install(app, repo, mutate):
     def detach(eid: str, aid: str, expected_site_revision: int):
         with repo.tx(True) as t:
             article(t, eid, expected_site_revision)
-            if not t.execute(
-                "DELETE FROM article_files WHERE entry_id=? AND asset_id=?", eid, aid
-            ).rowcount:
-                raise Error(404, "FILE", "附件不存在")
-            t.update("assets", "asset_id=?", aid, deleted_at=now())
+            detach_file(t, eid, aid)
             return {"site_revision": t.bump()}
+
+    @app.post("/api/knowledge/articles/{eid}/assets/delete")
+    def delete_attachments(eid: str, body: AttachmentBatch, r: Request):
+        def remove(t):
+            for f in selected_files(t, eid, body):
+                detach_file(t, eid, f["asset_id"])
+            return {"site_revision": t.bump()}
+
+        return mutate(r, body.model_dump(), remove)
+
+    @app.post(
+        "/api/knowledge/articles/{eid}/assets/download",
+        response_class=StreamingResponse,
+        responses={
+            200: {
+                "content": {
+                    "application/zip": {
+                        "schema": {"type": "string", "format": "binary"}
+                    }
+                }
+            }
+        },
+    )
+    def download_attachments(eid: str, body: AttachmentBatch):
+        with repo.tx() as t:
+            files = selected_files(t, eid, body)
+        for f in files:
+            path = repo.media / f["sha256"]
+            if (
+                not re.fullmatch("[a-f0-9]{64}", f["sha256"])
+                or path.is_symlink()
+                or not path.is_file()
+                or path.stat().st_size != f["bytes"]
+            ):
+                raise Error(409, "FILE", "附件缺失或不完整")
+        return StreamingResponse(
+            attachment_zip(repo.media, files),
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="attachments.zip"'},
+        )
 
     @app.post("/api/knowledge/builds", status_code=202)
     def build(body: Revision, r: Request):

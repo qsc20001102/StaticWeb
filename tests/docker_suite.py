@@ -132,13 +132,13 @@ def main():
                     shell(
                         """python -c 'import sqlite3
 db=sqlite3.connect("/data/site.sqlite")
-assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0]=="006"
+assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0]=="008"
 assert db.execute("SELECT count(*) FROM pages").fetchone()[0]>0
 assert db.execute("SELECT count(*) FROM build_jobs WHERE status=?",("succeeded",)).fetchone()[0]>0'""",
                         "api",
                     )
                     print(
-                        "v0.1 backup to fresh Docker volumes / 001 to 006 OK",
+                        "v0.1 backup to fresh Docker volumes / 001 to 008 OK",
                         flush=True,
                     )
                     return

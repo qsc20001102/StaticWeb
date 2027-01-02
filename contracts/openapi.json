@@ -1,6 +1,29 @@
 {
   "components": {
     "schemas": {
+      "AttachmentBatch": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Asset Ids",
+            "type": "array"
+          },
+          "expected_site_revision": {
+            "title": "Expected Site Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_site_revision",
+          "asset_ids"
+        ],
+        "title": "AttachmentBatch",
+        "type": "object"
+      },
       "Body_attach_api_knowledge_articles__eid__assets_post": {
         "properties": {
           "expected_site_revision": {
@@ -500,6 +523,17 @@
             ],
             "title": "Hidden"
           },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned"
+          },
           "published_at": {
             "anyOf": [
               {
@@ -706,6 +740,16 @@
             ],
             "title": "Icon"
           },
+          "icon_shape": {
+            "default": "square",
+            "enum": [
+              "square",
+              "rounded",
+              "circle"
+            ],
+            "title": "Icon Shape",
+            "type": "string"
+          },
           "icp": {
             "maxLength": 120,
             "title": "Icp",
@@ -723,6 +767,16 @@
             "maxLength": 120,
             "minLength": 1,
             "title": "Title",
+            "type": "string"
+          },
+          "tone": {
+            "default": "free",
+            "enum": [
+              "free",
+              "light",
+              "dark"
+            ],
+            "title": "Tone",
             "type": "string"
           }
         },
@@ -1614,6 +1668,103 @@
           }
         },
         "summary": "Attach"
+      }
+    },
+    "/api/knowledge/articles/{eid}/assets/delete": {
+      "post": {
+        "operationId": "delete_attachments_api_knowledge_articles__eid__assets_delete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Attachments"
+      }
+    },
+    "/api/knowledge/articles/{eid}/assets/download": {
+      "post": {
+        "operationId": "download_attachments_api_knowledge_articles__eid__assets_download_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "eid",
+            "required": true,
+            "schema": {
+              "title": "Eid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Attachments"
       }
     },
     "/api/knowledge/articles/{eid}/assets/{aid}": {

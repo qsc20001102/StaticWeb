@@ -1,94 +1,428 @@
 const body = document.body;
 body.classList.add("interactive");
-try {
-  body.classList.toggle("dark", localStorage.getItem("theme") === "dark");
-} catch {
-  /* storage unavailable */
-}
-document.getElementById("mode").onclick = () => {
-  body.classList.toggle("dark");
+const mode = document.getElementById("mode");
+if (mode) {
   try {
-    localStorage.setItem(
-      "theme",
-      body.classList.contains("dark") ? "dark" : "light",
-    );
+    body.classList.toggle("dark", localStorage.getItem("theme") === "dark");
   } catch {
-    /* private browsing */
+    /* storage unavailable */
   }
-};
+  mode.onclick = () => {
+    body.classList.toggle("dark");
+    animate(
+      one("#mode"),
+      [
+        { rotate: "-65deg", scale: 0.5 },
+        { rotate: "0deg", scale: 1 },
+      ],
+      480,
+    );
+    try {
+      localStorage.setItem(
+        "theme",
+        body.classList.contains("dark") ? "dark" : "light",
+      );
+    } catch {
+      /* private browsing */
+    }
+  };
+}
+const menu = document.getElementById("menu-toggle");
+const nav = document.getElementById("navigation");
+function closeMenu() {
+  menu?.setAttribute("aria-expanded", "false");
+  for (const d of nav.querySelectorAll("details[open]")) d.open = false;
+}
+if (menu) {
+  menu.onclick = () => {
+    if (menu.getAttribute("aria-expanded") === "true") closeMenu();
+    else menu.setAttribute("aria-expanded", "true");
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const opened = nav.querySelector("details[open]");
+    if (menu.getAttribute("aria-expanded") === "true") menu.focus();
+    else if (opened) opened.querySelector("summary").focus();
+    else return;
+    closeMenu();
+    e.preventDefault();
+  });
+  matchMedia("(max-width: 960px)").addEventListener("change", closeMenu);
+}
 document.addEventListener("click", (e) => {
+  if (!nav.contains(e.target) && !menu?.contains(e.target)) closeMenu();
   for (const d of document.querySelectorAll("details"))
     if (!d.contains(e.target)) d.open = false;
 });
-const input = document.querySelector("input");
+
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const motion = () => (reduced.matches ? "instant" : "smooth");
+const one = (selector) => document.querySelector(selector);
+function animate(el, frames, duration, delay = 0) {
+  if (!reduced.matches && el.animate)
+    el.animate(frames, {
+      duration,
+      delay,
+      easing: "cubic-bezier(.17,.79,.22,1)",
+      fill: "backwards",
+    });
+}
+function indicator(line, el, vertical = false) {
+  line.hidden = !el;
+  if (!el) return;
+  const box = el.closest("details") || el;
+  const y = vertical ? box.offsetTop + box.offsetHeight + 6 : 0;
+  line.style.width = el.offsetWidth + "px";
+  line.style.transform = "translate(" + box.offsetLeft + "px," + y + "px)";
+}
+function highlight(el) {
+  indicator(one("#bar"), el, true);
+}
+function current() {
+  highlight(
+    nav.querySelector(":scope > .current") ||
+      nav.querySelector("details:has(.current) summary"),
+  );
+}
+for (const el of nav.querySelectorAll(":scope > a,summary")) {
+  el.onpointerenter = () => highlight(el);
+  el.onfocus = () => highlight(el);
+}
+nav.onpointerleave = nav.onfocusout = current;
+function layout() {
+  document.documentElement.style.setProperty(
+    "--top-height",
+    one("header").offsetHeight + "px",
+  );
+  current();
+}
+new ResizeObserver(layout).observe(one("header"));
+layout();
+const input = one("input[type=search]");
 if (input) {
+  const scene = one("#scene"),
+    strip = one(".filters"),
+    rail = one(".rail"),
+    pig = one("#pig");
+  const up = one("#up"),
+    prev = one("#prev"),
+    next = one("#next");
   const rows = [...document.querySelectorAll("article")];
-  const filters = document.querySelectorAll("[data-category]");
-  let category = "";
-  function filter() {
+  const filters = [...strip.querySelectorAll("button")];
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.className = "tag-scroll";
+  slider.setAttribute("aria-label", "横向滚动标签");
+  rail.append(slider);
+
+  function sync() {
+    prev.hidden = strip.scrollLeft < 1;
+    slider.max = String(strip.scrollWidth - strip.clientWidth);
+    slider.value = strip.scrollLeft;
+    next.disabled =
+      strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
+  }
+  function resize() {
+    prev.hidden = next.hidden = true;
+    slider.hidden = next.hidden = strip.scrollWidth <= strip.clientWidth;
+    sync();
+    indicator(one("#glide"), strip.querySelector('[aria-pressed="true"]'));
+  }
+  slider.oninput = () => {
+    strip.scrollLeft = slider.valueAsNumber;
+  };
+  strip.onscroll = sync;
+  prev.onclick = () =>
+    strip.scrollBy({ left: -strip.clientWidth * 0.8, behavior: motion() });
+  next.onclick = () =>
+    strip.scrollBy({ left: strip.clientWidth * 0.8, behavior: motion() });
+  let drag;
+  strip.onpointerdown = (e) => {
+    if (e.pointerType === "mouse" && e.button === 0)
+      drag = { x: e.clientX, left: strip.scrollLeft };
+  };
+  strip.onpointermove = (e) => {
+    if (!drag || !e.buttons) return;
+    const dx = drag.x - e.clientX;
+    if (Math.abs(dx) > 5) {
+      strip.setPointerCapture(e.pointerId);
+      strip.scrollLeft = drag.left + dx;
+    }
+  };
+  strip.onpointerup = strip.onpointercancel = () => (drag = null);
+  addEventListener("resize", resize);
+  document.fonts.ready.then(resize);
+  resize();
+
+  // Limit scroll work to visible rows. Keep all text readable without scripting.
+  const nearby = new Set();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (isIntersecting) nearby.add(target);
+        else nearby.delete(target);
+      }
+      schedule();
+    },
+    { rootMargin: "150px 0px" },
+  );
+  for (const row of rows) observer.observe(row);
+  let queued = false;
+  function schedule() {
+    if (!queued) requestAnimationFrame(paint);
+    queued = true;
+  }
+  function paint() {
+    queued = false;
+    const y = scrollY,
+      h = scene.offsetHeight,
+      offset = one("header").offsetHeight + rail.offsetHeight;
+    const fraction = reduced.matches ? 0 : Math.min(1, Math.max(0, y / h));
+    body.classList.toggle("past", y >= h - 1);
+    up.tabIndex = y >= h - 1 ? 0 : -1;
+    one("#progress").style.transform =
+      "scaleX(" +
+      y / Math.max(1, document.documentElement.scrollHeight - innerHeight) +
+      ")";
+    scene.style.setProperty("--pan", fraction * h * 0.12 + "px");
+    scene.style.setProperty("--lift", fraction * h * 0.22 + "px");
+    scene.style.setProperty("--fade", Math.max(0, 1 - fraction * 1.32));
+    const visible = [...nearby].map((row) => [
+      row,
+      row.getBoundingClientRect(),
+    ]);
+    for (const [row, rect] of visible) {
+      const f = reduced.matches
+        ? 1
+        : Math.max(
+            0,
+            Math.min(
+              1,
+              (innerHeight - rect.top) / 110,
+              (rect.bottom - offset) / 85,
+            ),
+          );
+      row.style.opacity = f;
+      row.style.translate =
+        f === 1
+          ? "none"
+          : "0 " + (rect.top > innerHeight / 2 ? 22 : -14) * (1 - f) + "px";
+    }
+  }
+  addEventListener("scroll", schedule, { passive: true });
+  addEventListener("resize", schedule);
+  addEventListener("pageshow", schedule);
+  reduced.onchange = schedule;
+  new ResizeObserver(schedule).observe(rail);
+  up.onclick = () => scrollTo({ top: 0, behavior: motion() });
+  for (let n = 0; n < 64; n++) {
+    const star = document.createElement("i");
+    star.style.left = Math.random() * 100 + "%";
+    star.style.top = Math.random() * 66 + "%";
+    star.style.animationDelay = -Math.random() * 5 + "s";
+    one(".stars").append(star);
+  }
+  scene.onpointermove = (e) => {
+    if (reduced.matches || e.pointerType !== "mouse") return;
+    const r = scene.getBoundingClientRect();
+    scene.style.setProperty("--x", (e.clientX / r.width - 0.5) * 38 + "px");
+    scene.style.setProperty(
+      "--y",
+      ((e.clientY - r.top) / r.height - 0.5) * 25 + "px",
+    );
+  };
+  scene.onpointerleave = () => {
+    scene.style.removeProperty("--x");
+    scene.style.removeProperty("--y");
+  };
+  pig.onclick = () =>
+    animate(
+      pig.querySelector("img"),
+      [
+        { transform: "rotate(0)" },
+        { transform: "translateY(-6%) rotate(-12deg) scale(.9)", offset: 0.22 },
+        { transform: "rotate(360deg)" },
+      ],
+      820,
+    );
+  const rowTags = new Map(
+    rows.map((row) => [
+      row,
+      [...row.querySelectorAll("[data-tag]")].map((t) => t.dataset.tag),
+    ]),
+  );
+  let selectedTag = "";
+  function filter(initial = false) {
+    const before = strip.querySelector('[aria-pressed="true"]').offsetLeft;
     const q = input.value.trim().toLowerCase();
-    for (const b of filters)
-      b.setAttribute("aria-pressed", String(category === b.dataset.category));
+    for (const b of filters) {
+      const active = selectedTag === b.dataset.filterTag;
+      b.setAttribute("aria-pressed", String(active));
+    }
+
+    const active = strip.querySelector('[aria-pressed="true"]');
+    indicator(one("#glide"), active);
+    if (!initial || selectedTag) {
+      // Account for the space the left arrow will occupy before centering.
+      if (!slider.hidden && active.offsetLeft > strip.clientWidth / 2)
+        prev.hidden = false;
+      strip.scrollTo({
+        left: active.offsetLeft + (active.offsetWidth - strip.clientWidth) / 2,
+        behavior: motion(),
+      });
+    }
+    if (!initial && scrollY > scene.offsetHeight)
+      scrollTo({ top: scene.offsetHeight, behavior: "instant" });
+    let index = 0;
     for (const row of rows) {
       const topic = row.dataset.topic;
       row.hidden = !!(
-        (category && topic !== category) ||
+        (selectedTag && !rowTags.get(row).includes(selectedTag)) ||
         (q.startsWith("#")
-          ? ![...row.querySelectorAll("[data-tag]")].some(
-              (t) => t.dataset.tag.toLowerCase() === q.slice(1),
-            )
+          ? !rowTags.get(row).some((t) => t.toLowerCase() === q.slice(1))
           : !(topic + row.textContent).toLowerCase().includes(q))
       );
+
+      for (const a of row.getAnimations()) a.cancel();
+      if (!row.hidden && index < 9) {
+        const dx = initial ? 0 : active.offsetLeft >= before ? 25 : -25;
+        animate(
+          row,
+          [
+            { opacity: 0, transform: "translate(" + dx + "px,14px)" },
+            { transform: "none" },
+          ],
+          420,
+          index++ * 45,
+        );
+      }
     }
+    schedule();
     document.getElementById("empty").hidden = rows.some((row) => !row.hidden);
   }
   for (const b of filters)
     b.onclick = () => {
-      category = b.dataset.category;
-      if (!category) input.value = "";
+      selectedTag = b.dataset.filterTag;
+      if (!selectedTag) input.value = "";
       filter();
     };
   if (!document.querySelector(".intro a"))
     for (const t of document.querySelectorAll("[data-tag]"))
       t.onclick = (e) => {
         e.preventDefault();
-        input.value = "#" + t.dataset.tag;
-        category = "";
+        input.value = "";
+        selectedTag = t.dataset.tag;
         filter();
-        input.focus();
       };
-  input.oninput = filter;
+  input.oninput = () => filter();
   const tag = new URLSearchParams(location.search).get("tag");
-  if (tag) input.value = "#" + tag;
-  filter();
+  if (tag && [...filters].some((b) => b.dataset.filterTag === tag))
+    selectedTag = tag;
+  else if (tag) input.value = "#" + tag;
+  filter(true);
   document.addEventListener("keydown", (e) => {
     if (e.key === "/" && document.activeElement !== input) {
       e.preventDefault();
       input.focus();
     }
-    if (e.key === "Escape") {
+    if (e.key === "Escape" && !e.defaultPrevented) {
       input.value = "";
-      category = "";
+      input.blur();
+      selectedTag = "";
       filter();
     }
   });
 }
 
+const toc = document.querySelector(".toc");
+if (toc) {
+  const entries = [...toc.querySelectorAll("a")]
+    .map((link) => ({
+      link,
+      heading: document.getElementById(link.hash.slice(1)),
+    }))
+    .filter((entry) => entry.heading);
+  let current;
+  let queued = false;
+  function updateSection() {
+    queued = false;
+    const bottom =
+      scrollY > 0 &&
+      scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    const line = Math.min(140, innerHeight * 0.2);
+    let active = entries[0];
+    for (const entry of entries) {
+      if (!bottom && entry.heading.getBoundingClientRect().top > line) break;
+      active = entry;
+    }
+    if (!active || active === current) return;
+    current?.link.removeAttribute("aria-current");
+    current = active;
+    const link = active.link;
+    link.setAttribute("aria-current", "location");
+    const box = toc.getBoundingClientRect();
+    const rect = link.getBoundingClientRect();
+    if (rect.top < box.top || rect.bottom > box.bottom)
+      toc.scrollTop += rect.top - box.top - (box.height - rect.height) / 2;
+    if (rect.left < box.left || rect.right > box.right)
+      toc.scrollLeft += rect.left - box.left - (box.width - rect.width) / 2;
+  }
+  function schedule() {
+    if (!queued) requestAnimationFrame(updateSection);
+    queued = true;
+  }
+  addEventListener("scroll", schedule, { passive: true });
+  addEventListener("resize", schedule);
+  addEventListener("pageshow", schedule);
+  if ("ResizeObserver" in window)
+    new ResizeObserver(schedule).observe(document.querySelector(".detail"));
+  updateSection();
+}
+
 const zoom = document.querySelector("#zoom");
 if (zoom) {
-  const large = document.createElement("img");
-  zoom.append(large);
+  let large = document.createElement("img");
+  const state = document.createElement("span");
+  state.setAttribute("role", "status");
+  zoom.append(large, state);
+  let pending;
+  zoom.addEventListener("close", () => {
+    pending = null;
+    large.removeAttribute("src");
+    state.textContent = "";
+  });
   for (const img of document.querySelectorAll(".detail img")) {
     if (img.closest("a")) continue;
     img.tabIndex = 0;
     img.setAttribute("role", "button");
     function show(e) {
       e.preventDefault();
-      large.src = img.src;
+      large.src = img.currentSrc || img.src;
       large.alt = img.alt;
       large.classList.remove("actual");
       zoom.showModal();
       zoom.scrollTo(0, 0);
+      if (!img.dataset.original) return;
+      // Show the already-decoded preview while the original is in flight.
+      const full = new Image();
+      pending = full;
+      state.textContent = "正在加载原图…";
+      full.onload = () => {
+        if (pending !== full || !zoom.open) return;
+        state.textContent = "";
+        full.onload = full.onerror = null;
+        full.alt = large.alt;
+        full.className = large.className;
+        large.replaceWith(full);
+        large = full;
+        pending = null;
+      };
+      full.onerror = () => {
+        if (pending !== full || !zoom.open) return;
+        state.textContent = "原图加载失败，当前显示预览图";
+        pending = null;
+      };
+      full.src = img.dataset.original;
     }
     img.onclick = show;
     img.onkeydown = (e) => {
@@ -122,11 +456,7 @@ for (const time of document.querySelectorAll("main time[datetime]")) {
   const date = new Date(time.dateTime);
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
-  const span = time.querySelector("span");
-  if (span) {
-    time.firstChild.textContent = date.getFullYear() + " 年";
-    span.textContent = m + " 月 " + d + " 日";
-  } else time.textContent = [date.getFullYear(), m, d].join("-");
+  time.textContent = [date.getFullYear(), m, d].join(".");
 }
 
 for (const chart of document.querySelectorAll(".flowchart")) {
@@ -145,4 +475,71 @@ for (const chart of document.querySelectorAll(".flowchart")) {
       chart.click();
     }
   };
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Some browsers grant copying only through the selection API.
+    }
+  }
+  const field = document.createElement("textarea");
+  field.className = "copy-buffer";
+  field.value = text;
+  field.readOnly = true;
+  const previous = document.activeElement;
+  document.body.append(field);
+  try {
+    field.focus({ preventScroll: true });
+    field.select();
+    field.setSelectionRange(0, text.length);
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    previous?.focus({ preventScroll: true });
+  }
+}
+
+function bindCopy(button, getText, output, success) {
+  let timer;
+  const initial = output.textContent;
+  button.onclick = async () => {
+    clearTimeout(timer);
+    const ok = await copyText(getText());
+    output.textContent = ok ? success : "复制失败，请手动复制";
+    timer = setTimeout(() => (output.textContent = initial), 2200);
+  };
+}
+const tools = one(".reading-tools");
+if (tools) {
+  one("#read-up").onclick = () => scrollTo({ top: 0, behavior: motion() });
+  bindCopy(
+    one("#copy-link"),
+    () => location.href.split("#")[0],
+    tools.querySelector("[role=status]"),
+    "链接已复制",
+  );
+  for (const code of document.querySelectorAll(".prose pre > code")) {
+    const pre = code.parentElement;
+    const block = document.createElement("div");
+    block.className = "code-block";
+    const bar = document.createElement("div");
+    bar.className = "code-toolbar";
+    const language = document.createElement("span");
+    language.textContent =
+      code.className.match(/(?:^|\s)language-(\S+)/)?.[1] || "";
+    const copy = document.createElement("button");
+    copy.setAttribute("aria-label", "复制代码");
+    copy.setAttribute("aria-live", "polite");
+    copy.textContent = "复制代码";
+    bindCopy(copy, () => code.textContent, copy, "已复制");
+    bar.append(language, copy);
+    pre.replaceWith(block);
+    block.append(bar, pre);
+  }
 }

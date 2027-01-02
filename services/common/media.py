@@ -2,7 +2,7 @@ import io
 import os
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 from .db import Error, sha, uid
 
@@ -59,3 +59,22 @@ def store(repo, buf, mime, alt, width=0, height=0):
         "height": height,
         "alt": alt,
     }
+
+
+def favicon(source: Path, shape: str) -> bytes:
+    """Match the header's centered square crop and preserve original transparency."""
+    with Image.open(source) as image:
+        icon = ImageOps.fit(
+            image.convert("RGBA"), (64, 64), method=Image.Resampling.LANCZOS
+        )
+    if shape in ("rounded", "circle"):
+        mask = Image.new("L", (256, 256))
+        draw = ImageDraw.Draw(mask)
+        draw.rounded_rectangle(
+            (0, 0, 255, 255), radius=128 if shape == "circle" else 61, fill=255
+        )
+        alpha = mask.resize(icon.size, Image.Resampling.LANCZOS)
+        icon.putalpha(ImageChops.multiply(icon.getchannel("A"), alpha))
+    out = io.BytesIO()
+    icon.save(out, format="PNG")
+    return out.getvalue()

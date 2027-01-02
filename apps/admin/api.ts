@@ -27,6 +27,8 @@ export async function api(
     body: body instanceof FormData ? body : JSON.stringify(body),
   });
   if (r.status === 204) return;
+  if (r.ok && r.headers.get("Content-Type") === "application/zip")
+    return r.blob();
   const data = await r.json();
   if (!r.ok)
     throw new Failure(

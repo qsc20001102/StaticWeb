@@ -1,6 +1,12 @@
 import { renderKnowledge } from "../../packages/renderer/knowledge";
 import readerCss from "../../packages/renderer/reader.css?raw";
 import readerScript from "../../packages/renderer/reader.js.txt";
+import sky from "../../packages/renderer/flight/sky.webp";
+import skySmall from "../../packages/renderer/flight/sky-1080.webp";
+import pig from "../../packages/renderer/flight/pig-960.webp";
+import pigSmall from "../../packages/renderer/flight/pig-384.webp";
+import iconsSmall from "../../packages/renderer/flight/icons-416.webp";
+import icons from "../../packages/renderer/flight/icons-768.webp";
 import { createSSRApp } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -90,12 +96,31 @@ async function main() {
   }
   const knowledge = input.snapshot.knowledge;
   const script = "assets/js/reader." + hash(readerScript) + ".js";
-  if (knowledge) put(script, readerScript);
+  // The CLI bundles these as base64. Emit each texture once, shared by all routes.
+  function texture(encoded: string) {
+    const bytes = Buffer.from(encoded, "base64");
+    const path = "assets/images/" + hash(bytes) + ".webp";
+    put(path, bytes);
+    return path;
+  }
+  let knowledgeCss = readerCss;
+  let pilot = "",
+    pilotSmall = "";
+  if (knowledge) {
+    put(script, readerScript);
+    pilot = texture(pig);
+    pilotSmall = texture(pigSmall);
+    knowledgeCss = readerCss
+      .replaceAll("flight/sky-1080.webp", "../../" + texture(skySmall))
+      .replaceAll("flight/icons-416.webp", "../../" + texture(iconsSmall))
+      .replaceAll("flight/sky.webp", "../../" + texture(sky))
+      .replaceAll("flight/icons-768.webp", "../../" + texture(icons));
+  }
   for (const page of pages) {
     const doc = knowledge
       ? null
       : validateDocument(page.document, Object.keys(images), routes);
-    const css = doc ? compileStyles(doc).css : readerCss;
+    const css = doc ? compileStyles(doc).css : knowledgeCss;
     const style = "assets/css/site." + hash(css) + ".css";
     put(style, css);
     const route = page.route,
@@ -110,14 +135,23 @@ async function main() {
       ? await renderToString(
           createSSRApp({ render: () => renderPage(doc, ctx) }),
         )
-      : await renderKnowledge(knowledge, title, route, ctx.images);
+      : await renderKnowledge(
+          knowledge,
+          title,
+          route,
+          ctx.images,
+          pre + pilot,
+          pre + pilotSmall,
+        );
     const extras = knowledge
       ? '<script defer src="' +
         pre +
         script +
         '"></script>' +
         (knowledge.icon
-          ? '<link rel="icon" href="' + esc(ctx.images[knowledge.icon]) + '">'
+          ? '<link rel="icon" href="' +
+            esc(ctx.images["site-favicon"] ?? ctx.images[knowledge.icon]) +
+            '">'
           : "")
       : "";
     put(

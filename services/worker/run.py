@@ -14,6 +14,7 @@ from sqlalchemy.exc import OperationalError
 from services.common.artifact import check_output
 from services.common.db import Repo, dump, now, sha
 
+from .images import prepare_images, prune_cache
 from .publish import Publisher
 
 logger = logging.getLogger(__name__)
@@ -89,8 +90,7 @@ class Worker(Publisher):
         work = self.repo.root / "builds" / row["build_id"]
         objects = work / "objects"
         objects.mkdir(parents=True)
-        for a in snap["assets"]:
-            digest = a["sha256"]
+        for digest in dict.fromkeys(a["sha256"] for a in snap["assets"]):
             src = self.repo.media / digest
             if (
                 len(digest) != 64
@@ -100,6 +100,31 @@ class Worker(Publisher):
             ):
                 raise ValueError("媒体摘要错误")
             shutil.copyfile(src, objects / digest)
+
+        def report(phase):
+            try:
+                with self.repo.tx(True) as t:
+                    t.update(
+                        "build_jobs",
+                        "build_id=? AND status='running'",
+                        row["build_id"],
+                        phase=phase,
+                    )
+            except OperationalError:
+                logger.warning("构建进度写入失败")
+
+        last_report = 0.0
+
+        def images(done, total):
+            nonlocal last_report
+            # Coalesce updates between polls, but always report the first and last.
+            if done in (0, total) or time.monotonic() - last_report >= 0.4:
+                report(f"images:{done}:{total}")
+                last_report = time.monotonic()
+
+        cache = self.repo.root / "image-cache"
+        used = prepare_images(snap, objects, images, cache=cache)
+        report("rendering")
         payload = {
             "snapshot": snap,
             "protocol_version": 1,
@@ -121,7 +146,10 @@ class Worker(Publisher):
         )
         if result.returncode:
             raise ValueError("渲染失败 " + result.stderr.decode(errors="replace")[:160])
+        report("verifying")
         raw = check_output(result.stdout, work)
+        if snap.get("knowledge"):
+            prune_cache(cache, used)
         with self.repo.tx(True) as t:
             t.update(
                 "build_jobs",

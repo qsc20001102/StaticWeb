@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { delivery } from "./delivery";
+import Sheet from "./Sheet.vue";
+import { useConfirmation } from "./confirmation";
+const ask = useConfirmation();
 import { api } from "./api";
 const props = defineProps<{
   build?: { site_revision: number; manifest_hash: string; build_id: string };
@@ -46,9 +49,19 @@ async function load() {
 }
 onMounted(() => load().catch((e) => (error.value = e.message)));
 async function act(kind: string, rid = "") {
-  if (kind === "delete" && !confirm("删除此历史版本？删除后无法再回滚到它。"))
+  if (
+    kind === "delete" &&
+    !(await ask("删除历史版本？", "删除后无法再回滚到这个版本。", "确认删除"))
+  )
     return;
-  if (kind === "rollback" && !confirm("确认回滚线上版本？当前草稿将保留。"))
+  if (
+    kind === "rollback" &&
+    !(await ask(
+      "回滚线上版本？",
+      "网站将切换到所选版本，当前草稿会保留。",
+      "确认回滚",
+    ))
+  )
     return;
   if (!loaded.value || phase.value) return;
   if (
@@ -103,20 +116,35 @@ async function act(kind: string, rid = "") {
 }
 </script>
 <template>
-  <div class="shade">
+  <component
+    :is="knowledge ? Sheet : 'div'"
+    :class="{ shade: !knowledge }"
+    :locked="!!phase"
+    aria-label="版本与发布"
+    @dismiss="$emit('close')"
+  >
     <section class="panel" :class="{ releasePanel: knowledge }">
       <header>
         <h2>版本与发布</h2>
         <button :disabled="!!phase" @click="$emit('close')">关闭</button>
       </header>
       <article>
-        当前草稿 {{ revision }}{{ dirty ? "（未保存）" : "" }} · 线上版本
-        {{
-          versions.find((x) => x.release_id === current)?.version ||
-          versions.find((x) => x.release_id === current)?.site_revision ||
-          "尚未发布"
-        }}
-        <p>{{ health }}</p>
+        <div class="releaseFacts">
+          <span
+            >当前草稿 <b>{{ revision }}{{ dirty ? "（未保存）" : "" }}</b></span
+          >
+          <span
+            >线上版本
+            <b>
+              {{
+                versions.find((x) => x.release_id === current)?.version ||
+                versions.find((x) => x.release_id === current)?.site_revision ||
+                "尚未发布"
+              }}
+            </b></span
+          >
+        </div>
+        <p class="health">{{ health }}</p>
         <template v-if="build"
           ><p>
             将发布预览修订 {{ build.site_revision }}，之后的编辑不会进入此版本。
@@ -157,7 +185,9 @@ async function act(kind: string, rid = "") {
           <p v-if="dirty">请先保存设置。</p></template
         >
         <p v-else>先点击预览，检查构建后再发布。</p>
-        <p role="status">{{ error || phase || message }}</p>
+        <p role="status" :class="{ bad: error }">
+          {{ error || phase || message }}
+        </p>
       </article>
       <ul class="history" v-if="versions.length" aria-label="历史版本">
         <li class="releaseHead">
@@ -176,7 +206,10 @@ async function act(kind: string, rid = "") {
               >修订 {{ v.site_revision }}</small
             >
           </div>
-          <time>{{ new Date(v.published_at).toLocaleString() }}</time>
+          <time
+            ><small v-if="knowledge && current === v.release_id">当前在线</small
+            >{{ new Date(v.published_at).toLocaleString() }}</time
+          >
           <div class="notes">{{ v.notes || "—" }}</div>
           <div class="buttons">
             <button
@@ -199,7 +232,7 @@ async function act(kind: string, rid = "") {
         </li>
       </ul>
     </section>
-  </div>
+  </component>
 </template>
 <style scoped>
 .panel.releasePanel {

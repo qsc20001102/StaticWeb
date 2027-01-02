@@ -1,6 +1,6 @@
 services:
   staticweb:
-    image: staticweb:1.1.0-rc.8-nas
+    image: staticweb:1.1.0-rc.15-nas
     restart: unless-stopped
     environment:
       ADMIN_USERNAME: admin
